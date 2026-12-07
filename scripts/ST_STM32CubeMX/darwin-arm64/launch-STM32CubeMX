@@ -1,0 +1,38 @@
+#!/bin/bash
+# Launch STM32CubeMX2 in OpenCMSIS generator mode on macOS.
+# Creates an application project (.ioc2) from a .cbuild-gen-idx.yml file, then opens it in MX.
+# Usage: launch-STM32CubeMX <path/to/.cbuild-gen-idx.yml>
+
+idxFile=$1
+
+if [[ -z "$idxFile" || ! -f "$idxFile" ]]; then
+  echo "Usage: $0 <path/to/.cbuild-gen-idx.yml>"
+  exit 1
+fi
+# realpath is not available on older macOS versions
+idxFile="$(cd "$(dirname "$idxFile")" && pwd -P)/$(basename "$idxFile")"
+
+# Exit script if the cube launcher is not found
+if ! command -v cube &> /dev/null; then
+  echo "STM32Cube 'cube' launcher was not found in PATH!"
+  exit 1
+fi
+
+# Create the project; the CLI prints a JSON result containing the created .ioc2 path
+result=$(cube mx project create-from-cbuildgen --idx-file "$idxFile" --override --empty-project)
+status=$?
+if [[ $status -ne 0 ]]; then
+  echo "$result"
+  echo "Project creation from '$idxFile' failed!"
+  exit $status
+fi
+
+ioc2File=$(echo "$result" | sed -n 's/.*"ioc2Path": *"\([^"]*\)".*/\1/p' | head -n 1)
+if [[ -z "$ioc2File" || ! -f "$ioc2File" ]]; then
+  echo "$result"
+  echo "Could not find the created .ioc2 file!"
+  exit 1
+fi
+
+# Start MX on the created project (detached by default), hide console output
+cube mx start "$ioc2File" &> /dev/null
